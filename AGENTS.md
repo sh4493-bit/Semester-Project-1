@@ -15,6 +15,7 @@
 
 ## Repository Layout
 - `app/`: App Router pages and layout.
+- `app/page.tsx`: Landing page when signed out; signed in, a personal dashboard (`components/personal-dashboard.tsx`, calculations in `utils/dashboard-insights.ts`) with four cards (you vs. crowd, humor style, activity, crowd favorites) and the study reports under a collapsed "Admin reports" section.
 - `app/login/page.tsx`: Google-only login route (public).
 - `app/auth/callback/route.ts`: OAuth callback + `profiles.is_superadmin` gate.
 - `app/profile/page.tsx`: Protected editor for a user's personal public humor page. Showcase favorites are the user's own public captions plus captions they rated funny (`caption_votes.vote_value > 0`); the editor has a live preview. `app/actions/public-profile.ts` enforces the same rule on save.
