@@ -35,7 +35,8 @@
 - `app/flavors/page.tsx`: Protected humor-flavor breakdown (`humor_flavors` + caption like counts).
 - `components/app-switcher.tsx`: Top-bar menu linking to the in-app tabs (Dashboard, Top Captions, Humor Flavors, My Humor Page).
 - `supabase/schema.sql`: one-shot fresh setup (tables, RLS, public-page views, derived weekly "studies" views, sample data).
-- `supabase/memes.sql` + `public/memes/*.svg`: illustrated sample memes with matching captions; run after `schema.sql`.
+- `supabase/memes.sql` + `public/memes/*.svg`: illustrated sample memes (superseded by `photos.sql`).
+- `supabase/photos.sql`: real common-use photos from the course teaching data (hosted on `images.crackd.ai`) with matching captions; run after `schema.sql`.
 - `app/api/profile-search/route.ts`: Authenticated route handler used by the selected-user-report modal to search the `profiles` table by name, email, or id.
 - `app/actions/auth.ts`: server actions for sign-in/sign-out.
 - `utils/supabase/`: shared Supabase server/client/proxy helpers.
