@@ -149,11 +149,7 @@ export function ProfileEditor({
                 value={avatarEmoji}
                 onChange={(event) => setAvatarEmoji(event.target.value)}
                 className="app-input mt-2 h-11 w-full rounded-xl px-3 text-lg"
-                aria-describedby="avatar-hint"
               />
-              <span id="avatar-hint" className="app-muted mt-1 block text-xs font-normal">
-                An emoji keeps setup quick; image uploads can come later.
-              </span>
             </label>
             <label className="text-sm font-medium sm:col-span-2">
               Short bio

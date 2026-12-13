@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Search, Bell, LogOut } from "lucide-react";
@@ -8,18 +8,70 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { AppSwitcher } from "@/components/app-switcher";
 import { signOutAction } from "@/app/actions/auth";
 import type { User } from "@supabase/supabase-js";
+import type { AppNotification } from "@/utils/notifications";
+
+const READ_KEY = "lol-read-notifications";
+const READ_EVENT = "lol-read-notifications-change";
+
+function subscribeToRead(callback: () => void) {
+  window.addEventListener(READ_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(READ_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+function readSnapshot() {
+  try {
+    return window.localStorage.getItem(READ_KEY) ?? "[]";
+  } catch {
+    return "[]";
+  }
+}
+
+function saveRead(ids: string[]) {
+  try {
+    window.localStorage.setItem(READ_KEY, JSON.stringify(ids));
+  } catch {
+    // storage unavailable: messages simply stay unread
+  }
+  window.dispatchEvent(new Event(READ_EVENT));
+}
 
 interface TopNavbarClientProps {
   user: User | null;
   siteTitle: string;
+  notifications: AppNotification[];
 }
 
-export function TopNavbarClient({ user, siteTitle }: TopNavbarClientProps) {
+export function TopNavbarClient({ user, siteTitle, notifications }: TopNavbarClientProps) {
   const router = useRouter();
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSearchIndex, setSelectedSearchIndex] = useState(0);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [openMessageId, setOpenMessageId] = useState<string | null>(null);
+  const readSnapshotValue = useSyncExternalStore(subscribeToRead, readSnapshot, () => "[]");
+  const readIds: string[] = (() => {
+    try {
+      const parsed = JSON.parse(readSnapshotValue);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  })();
+  const unreadCount = notifications.filter((item) => !readIds.includes(item.id)).length;
+  const openMessage = notifications.find((item) => item.id === openMessageId) ?? null;
+
+  const openNotification = (id: string) => {
+    if (!readIds.includes(id)) saveRead([...readIds, id]);
+    setOpenMessageId(id);
+    setNotificationsOpen(false);
+  };
+  const markAllRead = () => saveRead([...new Set([...readIds, ...notifications.map((item) => item.id)])]);
+  const formatTime = (iso: string) =>
+    new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -130,24 +182,63 @@ export function TopNavbarClient({ user, siteTitle }: TopNavbarClientProps) {
             <div className="relative" ref={notificationsRef}>
               <button
                 onClick={() => setNotificationsOpen(!notificationsOpen)}
+                aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
                 className="flex h-9 w-9 items-center justify-center rounded-lg border border-border hover:bg-muted/80 transition-colors relative focus:outline-none text-foreground"
               >
                 <Bell className="h-4 w-4" />
-                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-indigo-500 animate-pulse" />
+                {unreadCount > 0 ? (
+                  <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-indigo-500 px-1 text-[9px] font-bold text-white">
+                    {unreadCount}
+                  </span>
+                ) : null}
               </button>
               {notificationsOpen && (
-                <div className="absolute right-0 top-full mt-2 w-80 origin-top-right overflow-hidden rounded-xl border border-border bg-background p-4 shadow-2xl focus:outline-none z-50">
-                  <div className="flex items-center justify-between border-b pb-2 mb-2">
+                <div className="absolute right-0 top-full mt-2 w-80 origin-top-right overflow-hidden rounded-xl border border-border bg-background shadow-2xl focus:outline-none z-50">
+                  <div className="flex items-center justify-between border-b px-4 py-3">
                     <span className="font-semibold text-xs text-foreground">Notifications</span>
-                    <span className="text-[10px] text-indigo-500 font-medium cursor-pointer hover:underline">Mark all read</span>
+                    <button
+                      type="button"
+                      onClick={markAllRead}
+                      disabled={unreadCount === 0}
+                      className="text-[10px] text-indigo-500 font-medium hover:underline disabled:opacity-40 disabled:no-underline"
+                    >
+                      Mark all read
+                    </button>
                   </div>
-                  <div className="space-y-3">
-                    <div className="text-[11px] leading-tight text-muted-foreground">
-                      <p className="font-semibold text-foreground">Weekly report compiled</p>
-                      <p className="mt-0.5">Stats computed successfully for Study #7</p>
-                      <span className="text-[9px] text-muted-foreground">20 mins ago</span>
-                    </div>
-                  </div>
+                  {notifications.length === 0 ? (
+                    <p className="px-4 py-6 text-center text-xs text-muted-foreground">
+                      You&apos;re all caught up.
+                    </p>
+                  ) : (
+                    <ul className="max-h-80 divide-y divide-border overflow-y-auto">
+                      {notifications.map((item) => {
+                        const unread = !readIds.includes(item.id);
+                        return (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              onClick={() => openNotification(item.id)}
+                              className="flex w-full items-start gap-2 px-4 py-3 text-left transition-colors hover:bg-muted/60"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${unread ? "bg-indigo-500" : "bg-transparent"}`}
+                              />
+                              <span className="min-w-0 flex-1 text-[11px] leading-tight">
+                                <span className={`block text-foreground ${unread ? "font-bold" : "font-medium"}`}>
+                                  {item.title}
+                                </span>
+                                <span className="mt-0.5 block truncate text-muted-foreground">{item.preview}</span>
+                                <span className="mt-1 block text-[9px] text-muted-foreground">
+                                  {formatTime(item.time)}
+                                </span>
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </div>
               )}
             </div>
@@ -181,6 +272,48 @@ export function TopNavbarClient({ user, siteTitle }: TopNavbarClientProps) {
           </div>
         </div>
       </header>
+
+      {openMessage ? (
+        <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[12vh]">
+          <div className="fixed inset-0 bg-background/80 backdrop-blur-sm" onClick={() => setOpenMessageId(null)} />
+          <article
+            role="dialog"
+            aria-modal="true"
+            aria-label={openMessage.title}
+            className="relative z-50 w-full max-w-lg overflow-hidden rounded-xl border border-border bg-background shadow-2xl"
+          >
+            <header className="border-b bg-muted/20 px-5 py-4">
+              <p className="text-[11px] text-muted-foreground">
+                From <span className="font-semibold text-foreground">The LOL Report</span> · {formatTime(openMessage.time)}
+              </p>
+              <h2 className="mt-1 text-lg font-semibold text-foreground">{openMessage.title}</h2>
+            </header>
+            <div className="space-y-3 px-5 py-4 text-sm leading-relaxed text-foreground">
+              {openMessage.body.map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
+            </div>
+            <footer className="flex items-center justify-end gap-3 border-t px-5 py-3">
+              <button
+                type="button"
+                onClick={() => setOpenMessageId(null)}
+                className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted/60"
+              >
+                Close
+              </button>
+              {openMessage.href && openMessage.cta ? (
+                <Link
+                  href={openMessage.href}
+                  onClick={() => setOpenMessageId(null)}
+                  className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+                >
+                  {openMessage.cta}
+                </Link>
+              ) : null}
+            </footer>
+          </article>
+        </div>
+      ) : null}
 
       {/* Command Search Overlay Modal */}
       {searchOpen && (

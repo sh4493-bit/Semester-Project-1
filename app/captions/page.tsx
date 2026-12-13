@@ -27,6 +27,7 @@ export default async function TopCaptionsPage() {
   }
 
   type Card = { id: string; text: string; imageUrl: string | null; meta: string };
+  const medals = ["🥇", "🥈", "🥉"];
   let cards: Card[] = (captions ?? []).map((caption) => ({
     id: caption.id,
     text: caption.content ?? "",
@@ -69,6 +70,13 @@ export default async function TopCaptionsPage() {
             <ol className="mt-8 grid gap-4 sm:grid-cols-2">
               {cards.map((card, index) => (
                 <li key={card.id} className="app-panel rounded-3xl p-4">
+                  <div className="mb-3 flex items-baseline justify-between gap-3">
+                    <p className="text-4xl font-extrabold tracking-tight">
+                      <span aria-hidden="true">{medals[index] ? `${medals[index]} ` : ""}</span>
+                      <span className="sr-only">Rank </span>#{index + 1}
+                    </p>
+                    <p className="text-base font-semibold">{card.meta}</p>
+                  </div>
                   {card.imageUrl ? (
                     <Image
                       src={card.imageUrl}
@@ -80,9 +88,6 @@ export default async function TopCaptionsPage() {
                     />
                   ) : null}
                   <p className="mt-3 text-base">{card.text}</p>
-                  <p className="app-muted mt-2 text-xs">
-                    #{index + 1} · {card.meta}
-                  </p>
                 </li>
               ))}
             </ol>
